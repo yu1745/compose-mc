@@ -76,6 +76,7 @@ dependencies {
 
 ext.panelJar = tasks.register('panelJar', Jar) {
     from sourceSets.panel.output
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
     archiveClassifier = 'panel'
     preserveFileTimestamps = false
     reproducibleFileOrder = true
@@ -194,6 +195,10 @@ ext.platformJars = rootProject.supportedPlatforms.collectEntries { id ->
         }
         manifest.from(commonJar.get().manifest)
         from(payloadDir, nativeDir)
+        // 许可证随每个平台 jar 发布；api、composable、sources 只带项目自己的 LICENSE。
+        from(rootProject.file('LICENSE')) { into 'META-INF/licenses/compose-mc' }
+        from(rootProject.file('THIRD_PARTY_NOTICES.md')) { into 'META-INF/licenses/compose-mc' }
+        from(rootProject.file('licenses')) { into 'META-INF/licenses/compose-mc/licenses' }
         archiveClassifier = id
         preserveFileTimestamps = false
         reproducibleFileOrder = true

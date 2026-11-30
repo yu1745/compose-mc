@@ -1,0 +1,9 @@
+XZ for Java 1.10 (org.tukaani:xz:1.10)
+
+本文件摘录自 org.tukaani:xz:1.10 源码包（xz-1.10-sources.jar）各源文件头部的 SPDX 版权与贡献者声明，许可证为 0BSD（见 0BSD.txt）：
+
+// SPDX-FileContributor: Brett Okken <brett.okken.os@gmail.com>
+// SPDX-FileContributor: Igor Pavlov <https://7-zip.org/>
+// SPDX-FileContributor: Lasse Collin <lasse.collin@tukaani.org>
+// SPDX-FileCopyrightText: The XZ for Java authors and contributors
+// SPDX-License-Identifier: 0BSD

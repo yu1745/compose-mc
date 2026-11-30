@@ -118,3 +118,7 @@ scripts/prod-smoke.sh --world qa --display :0
 脚本需要 X11 显示、`wmctrl`、`jq` 以及 `mdb` 或 `mcdebug`。脚本复制 `run/saves/<世界>` 到独立游戏目录，执行 `/menu4`，检查中文提交、滚动后的原生物品绘制及窗口调整后重绘，然后正常保存退出。在游戏目录或 `--out` 指定位置查看初始面板、中文输入、滚动裁剪和窗口缩放截图。生产脚本将两个发行 jar 同时复制到独立游戏目录的 `mods/`，禁用开发源码注入。
 
 中文显示依赖系统字体。Minecraft 的字符回调提供已提交的 Unicode 文本，Compose 场景暂未接入系统 IME 的预编辑串和候选框定位。实机冒烟覆盖 Linux x64 和 AMD Mesa。
+
+## 许可证
+
+项目代码以 MIT 许可证发布，见 [`LICENSE`](LICENSE)。平台 jar 内的第三方组件（Compose、Kotlin、Skiko，以及 Skiko 原生库静态链接的 Skia、ICU、FreeType 等）的清单、版本和许可证见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)，许可证原文位于 [`licenses/`](licenses/)。平台 jar 中对应文件在 `META-INF/licenses/compose-mc/` 下；`api`、`composable`、`sources` jar 只含 `META-INF/LICENSE`。

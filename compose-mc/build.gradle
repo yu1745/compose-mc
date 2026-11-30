@@ -31,13 +31,16 @@ apply from: 'gradle/payload.gradle'
 
 def apiJar = tasks.register('javaApiJar', Jar) {
     archiveClassifier = 'api'
-    from sourceSets.main.output.classesDirs
-    include 'com/menumod/api/**'
+    from(sourceSets.main.output.classesDirs) {
+        include 'com/menumod/api/**'
+    }
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
 }
 
 def sourcesJar = tasks.register('sourcesJar', Jar) {
     archiveClassifier = 'sources'
     from sourceSets.main.allSource, sourceSets.panel.allSource
+    from(rootProject.file('LICENSE')) { into 'META-INF' }
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }
