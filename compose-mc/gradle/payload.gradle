@@ -1,0 +1,206 @@
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'org.tukaani:xz:1.10' }   // buildPayload 用的 xz 编码器（仅构建期）
+}
+
+import org.tukaani.xz.FilterOptions
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.X86Options
+import org.tukaani.xz.XZOutputStream
+
+def skikoVersion = '0.9.37.4'
+configurations {
+    payload {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false          // 清单就是完整闭包；单独解析时不再拉传递依赖
+        // 与 runtimeClasspath 同样的变体属性，保证选到 *-desktop jar
+        def rc = configurations.panelRuntimeClasspath
+        attributes {
+            rc.attributes.keySet().each { a -> attribute((Attribute) a, rc.attributes.getAttribute(a)) }
+        }
+    }
+    panelImplementation.extendsFrom(payload)
+    composableSdk {
+        canBeConsumed = true
+        canBeResolved = false
+    }
+}
+
+// Compose Desktop 运行闭包，仅供隔离类加载器使用。
+dependencies {
+    payload 'androidx.annotation:annotation:1.9.1'
+    payload 'androidx.arch.core:core-common:2.2.0'
+    payload 'androidx.collection:collection:1.5.0'
+    payload 'androidx.compose.runtime:runtime:1.10.2'
+    payload 'androidx.compose.runtime:runtime-annotation:1.10.2'
+    payload 'androidx.compose.runtime:runtime-retain:1.10.2'
+    payload 'androidx.compose.runtime:runtime-saveable:1.10.2'
+    payload 'androidx.lifecycle:lifecycle-common:2.9.4'
+    payload 'androidx.lifecycle:lifecycle-runtime:2.9.4'
+    payload 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+    payload 'androidx.lifecycle:lifecycle-viewmodel:2.9.4'
+    payload 'androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.4'
+    payload 'androidx.navigationevent:navigationevent:1.0.2'
+    payload 'androidx.savedstate:savedstate:1.3.3'
+    payload 'androidx.savedstate:savedstate-compose:1.3.3'
+    payload 'org.jetbrains.androidx.lifecycle:lifecycle-common:2.9.6'
+    payload 'org.jetbrains.androidx.lifecycle:lifecycle-runtime:2.9.6'
+    payload 'org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.9.6'
+    payload 'org.jetbrains.androidx.lifecycle:lifecycle-viewmodel:2.9.6'
+    payload 'org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate:2.9.6'
+    payload 'org.jetbrains.androidx.savedstate:savedstate:1.3.6'
+    payload 'org.jetbrains.androidx.savedstate:savedstate-compose:1.3.6'
+    payload 'org.jetbrains.compose.animation:animation:1.10.1'
+    payload 'org.jetbrains.compose.animation:animation-core:1.10.1'
+    payload 'org.jetbrains.compose.annotation-internal:annotation:1.10.1'
+    payload 'org.jetbrains.compose.collection-internal:collection:1.10.1'
+    payload 'org.jetbrains.compose.foundation:foundation:1.10.1'
+    payload 'org.jetbrains.compose.foundation:foundation-layout:1.10.1'
+    payload 'org.jetbrains.compose.runtime:runtime:1.10.1'
+    payload 'org.jetbrains.compose.runtime:runtime-saveable:1.10.1'
+    payload 'org.jetbrains.compose.ui:ui:1.10.1'
+    payload 'org.jetbrains.compose.ui:ui-backhandler:1.10.1'
+    payload 'org.jetbrains.compose.ui:ui-geometry:1.10.1'
+    payload 'org.jetbrains.compose.ui:ui-graphics:1.10.1'
+    payload 'org.jetbrains.compose.ui:ui-text:1.10.1'
+    payload 'org.jetbrains.compose.ui:ui-unit:1.10.1'
+    payload 'org.jetbrains.compose.ui:ui-util:1.10.1'
+    payload 'org.jetbrains.runtime:jbr-api:1.5.0'
+    payload "org.jetbrains.skiko:skiko:${skikoVersion}"
+    payload 'org.jspecify:jspecify:1.0.0'
+    payload 'org.jetbrains.kotlin:kotlin-stdlib:2.3.20'
+    payload 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2'
+
+}
+
+ext.panelJar = tasks.register('panelJar', Jar) {
+    from sourceSets.panel.output
+    archiveClassifier = 'panel'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+artifacts { composableSdk panelJar }
+
+def payloadDir = layout.buildDirectory.dir('generated/payload/jvm')
+
+// 容器格式为条目数，其后逐个写入文件名、长度和内容。
+def writeContainer = { File file, Map<String, byte[]> entries, boolean executable ->
+    def lzma = new LZMA2Options(9)
+    lzma.setDictSize(32 << 20)
+    def filters = executable ? [new X86Options(), lzma] : [lzma]
+    file.withOutputStream { out ->
+        new DataOutputStream(new XZOutputStream(out, filters as FilterOptions[])).withCloseable { data ->
+            data.writeInt(entries.size())
+            entries.each { name, bytes ->
+                data.writeUTF(name)
+                data.writeInt(bytes.length)
+                data.write(bytes)
+            }
+        }
+    }
+}
+
+// 去掉内部 deflate，让 xz 可以跨依赖压缩。
+def storedJar = { File jar ->
+    def buffer = new ByteArrayOutputStream()
+    new java.util.zip.ZipFile(jar).withCloseable { source ->
+        new java.util.zip.ZipOutputStream(buffer).withCloseable { out ->
+            out.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+            source.entries().each { entry ->
+                def stored = new java.util.zip.ZipEntry(entry.name)
+                stored.time = 0L
+                out.putNextEntry(stored)
+                if (!entry.isDirectory()) {
+                    source.getInputStream(entry).withCloseable { out << it }
+                }
+                out.closeEntry()
+            }
+        }
+    }
+    buffer.toByteArray()
+}
+
+tasks.register('buildPayload') {
+    group = 'build'
+    description = '压缩各平台共用的 Compose JVM 运行时。'
+    def implementationJar = panelJar.flatMap { it.archiveFile }
+    inputs.file(implementationJar)
+    inputs.files(configurations.payload)
+    outputs.dir(payloadDir)
+    doLast {
+        def root = payloadDir.get().asFile
+        delete(root)
+        def resources = new File(root, 'composemc-payload')
+        resources.mkdirs()
+
+        def entries = ['panel.jar': storedJar(implementationJar.get().asFile)]
+        configurations.payload.files.sort { it.name }.each { jar ->
+            entries[jar.name] = storedJar(jar)
+        }
+        def libs = new File(resources, 'libs.bin.xz')
+        writeContainer(libs, entries, false)
+        new File(resources, 'libs-hash.txt').text = sha256(libs) + '\n'
+    }
+}
+
+String sha256(File file) {
+    java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+}
+
+tasks.named('jar') {
+    archiveClassifier = 'common'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+def commonJar = tasks.named('jar')
+
+ext.platformJars = rootProject.supportedPlatforms.collectEntries { id ->
+    def configuration = configurations.detachedConfiguration(
+            dependencies.create("org.jetbrains.skiko:skiko-awt-runtime-${id}:${skikoVersion}"))
+    configuration.transitive = false
+
+    def taskSuffix = id.split('-').collect { it.capitalize() }.join()
+    def nativeDir = layout.buildDirectory.dir("generated/payload/${id}")
+    def nativePayload = tasks.register("buildNative${taskSuffix}") {
+        inputs.files(configuration)
+        inputs.property('platform', id)
+        outputs.dir(nativeDir)
+        doLast {
+            def resources = nativeDir.get().dir('composemc-payload').asFile
+            resources.mkdirs()
+            def names
+            if (id.startsWith('windows-')) names = ["skiko-${id}.dll", 'icudtl.dat']
+            else if (id.startsWith('macos-')) names = ["libskiko-${id}.dylib"]
+            else names = ["libskiko-${id}.so"]
+            def output = new File(resources, 'native.bin.xz')
+            new java.util.zip.ZipFile(configuration.singleFile).withCloseable { source ->
+                def binaries = names.collectEntries { name ->
+                    def entry = source.getEntry(name)
+                    if (entry == null) throw new GradleException("Skiko ${id} 缺少 ${name}")
+                    [(name.toString()): source.getInputStream(entry).withCloseable { it.bytes }]
+                }
+                writeContainer(output, binaries, id.endsWith('-x64'))
+            }
+            new File(resources, 'platform.txt').text = id + '\n'
+            new File(resources, 'native-hash.txt').text = sha256(output) + '\n'
+        }
+    }
+    def platformJar = tasks.register("jar${taskSuffix}", Jar) {
+        dependsOn commonJar, tasks.named('buildPayload'), nativePayload
+        from({ zipTree(commonJar.get().archiveFile.get().asFile) }) {
+            exclude 'META-INF/MANIFEST.MF'
+        }
+        manifest.from(commonJar.get().manifest)
+        from(payloadDir, nativeDir)
+        archiveClassifier = id
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    [(id): platformJar]
+}
+
+tasks.named('assemble') {
+    dependsOn rootProject.releasePlatforms.collect { platformJars[it] }
+}

@@ -1,0 +1,89 @@
+plugins {
+    id 'base'
+    id 'net.neoforged.moddev' version '2.0.148' apply false
+    id 'org.jetbrains.kotlin.jvm' version '2.3.20' apply false
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.3.20' apply false
+}
+
+version = mod_version
+
+subprojects {
+    group = 'com.menumod'
+    version = rootProject.version
+
+    plugins.withId('java') {
+        java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+        tasks.named('processResources') {
+            inputs.properties(version: project.version, minecraft: minecraft_version)
+            filesMatching('META-INF/neoforge.mods.toml') {
+                expand inputs.properties
+            }
+        }
+    }
+}
+
+def platforms = ['linux-x64', 'linux-arm64', 'windows-x64', 'windows-arm64', 'macos-x64', 'macos-arm64']
+def osName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def arch = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+def os = ['linux', 'windows', 'mac'].find { osName.startsWith(it) }
+def cpu = [amd64: 'x64', x86_64: 'x64', aarch64: 'arm64', arm64: 'arm64'][arch]
+ext.hostPlatform = os && cpu ? "${os == 'mac' ? 'macos' : os}-${cpu}".toString() : null
+
+def platform = providers.gradleProperty('platform').orNull
+def matrix = providers.gradleProperty('platforms').orNull
+if (platform != null && matrix != null) {
+    throw new GradleException('请只传入 -Pplatform 或 -Pplatforms 之一。')
+}
+ext.releasePlatforms = matrix == 'all' ? platforms : matrix != null
+        ? matrix.split(',', -1).collect { it.trim() }.unique()
+        : [platform != null ? platform : hostPlatform]
+def invalidPlatforms = releasePlatforms - platforms
+if (invalidPlatforms) {
+    throw new GradleException("未知平台 ${invalidPlatforms}。可用平台 ${platforms}。")
+}
+ext.supportedPlatforms = platforms
+
+evaluationDependsOn(':compose-mc')
+evaluationDependsOn(':menu')
+
+tasks.register('dist') {
+    group = 'build'
+    description = '生成指定平台的 Compose MC 前置、菜单 jar 与 build-info.json。'
+    def core = project(':compose-mc')
+    def jars = releasePlatforms.collect { id ->
+        core.ext.platformJars[id].flatMap { it.archiveFile }
+    } + [project(':menu').tasks.named('jar').flatMap { it.archiveFile }]
+    def out = layout.projectDirectory.dir('dist')
+    def git = { String... args ->
+        def result = providers.exec { commandLine(['git'] + args.toList()); ignoreExitValue = true }
+        result.result.get().exitValue == 0 ? result.standardOutput.asText.get().trim() : null
+    }
+    inputs.files(jars)
+    inputs.property('platforms', releasePlatforms)
+    inputs.property('sourceCommit', providers.provider { git('rev-parse', 'HEAD') ?: '' })
+    outputs.dir(out)
+    doLast {
+        def metadata = new File(temporaryDir, 'build-info.json')
+        temporaryDir.mkdirs()
+        def entries = jars.collect { jar ->
+            def file = jar.get().asFile
+            def sha = java.security.MessageDigest.getInstance('SHA-256')
+                    .digest(file.bytes).encodeHex().toString()
+            logger.lifecycle("dist: ${file.name} (${file.length()} bytes) sha256=${sha}")
+            [file: file.name, size_bytes: file.length(), sha256: sha]
+        }
+        def info = [
+            repo         : git('remote', 'get-url', 'origin'),
+            version      : project.version,
+            source_commit: git('rev-parse', 'HEAD'),
+            platforms    : releasePlatforms,
+            jars         : entries,
+            built_at     : java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString(),
+        ]
+        metadata.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info)) + '\n'
+        project.sync {
+            from jars, metadata
+            into out
+        }
+    }
+}

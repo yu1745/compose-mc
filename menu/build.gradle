@@ -1,0 +1,52 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+    id 'org.jetbrains.kotlin.jvm'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+kotlin { jvmToolchain(21) }
+
+def packagedRun = providers.gradleProperty('packagedRun').isPresent()
+def hostJar = project(':compose-mc').ext.platformJars[rootProject.hostPlatform]
+
+sourceSets { releaseClient }
+
+neoForge {
+    version = neoforge_version
+    addModdingDependenciesTo sourceSets.releaseClient
+    mods {
+        menumod { sourceSet sourceSets.main }
+    }
+    runs {
+        client {
+            client()
+            if (packagedRun) {
+                loadedMods.set([])
+                sourceSet = sourceSets.releaseClient
+            }
+            gameDirectory = rootProject.file(providers.gradleProperty('gameDir').getOrElse('run/neoforge'))
+            if (providers.gradleProperty('world').isPresent()) {
+                programArguments.addAll('--quickPlaySingleplayer', providers.gradleProperty('world').get())
+            }
+        }
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    compileOnly project(':compose-mc')
+    compileOnly project(path: ':compose-mc', configuration: 'composableSdk')
+    compileOnly 'org.jetbrains.compose.foundation:foundation-desktop:1.10.1'
+    if (hostJar != null) runtimeOnly files(hostJar)
+}
+
+tasks.named('jar') {
+    archiveBaseName = 'menumod'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

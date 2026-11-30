@@ -1,0 +1,65 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev'
+    id 'org.jetbrains.kotlin.jvm'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+kotlin { jvmToolchain(21) }
+
+sourceSets { panel }
+
+neoForge {
+    version = neoforge_version
+    addModdingDependenciesTo sourceSets.panel
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    panelImplementation files(sourceSets.main.java.classesDirectory)
+    jarJar(compileOnly('org.tukaani:xz:1.10')) {
+        version { strictly '[1.10,2)'; prefer '1.10' }
+    }
+}
+
+apply from: 'gradle/payload.gradle'
+
+def apiJar = tasks.register('javaApiJar', Jar) {
+    archiveClassifier = 'api'
+    from sourceSets.main.output.classesDirs
+    include 'com/menumod/api/**'
+}
+
+def sourcesJar = tasks.register('sourcesJar', Jar) {
+    archiveClassifier = 'sources'
+    from sourceSets.main.allSource, sourceSets.panel.allSource
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+publishing {
+    repositories {
+        // 发布到本地检出的 Maven 镜像仓库，提交和推送另外执行。
+        def mirrorDir = providers.gradleProperty('mirrorDir').orNull
+        if (mirrorDir != null) maven { name = 'Mirror'; url = rootProject.file(mirrorDir) }
+    }
+    publications {
+        composeMc(MavenPublication) {
+            artifact(apiJar) { classifier = null }
+            artifact(panelJar) { classifier = 'composable' }
+            artifact(sourcesJar)
+            pom {
+                name = 'Compose MC'
+                description = 'Minecraft 客户端的 Compose 与 Skia 渲染前置。'
+                url = 'https://github.com/yu1745/compose-mc'
+                licenses { license { name = 'MIT'; url = 'https://opensource.org/license/mit' } }
+            }
+            rootProject.releasePlatforms.each { id -> artifact(platformJars[id]) }
+        }
+    }
+}

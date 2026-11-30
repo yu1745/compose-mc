@@ -1,0 +1,11 @@
+# build
+.gradle/
+build/
+.kotlin/
+dist/
+
+# Minecraft dev run directory (saves, logs, options, generated config)
+run/
+
+# local third-party jars
+libs/

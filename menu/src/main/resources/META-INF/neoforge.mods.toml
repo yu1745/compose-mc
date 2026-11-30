@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="menumod"
+version="${version}"
+displayName="Menu Mod"
+description="可复用的 Compose 菜单组件与物料演示。"
+
+[[dependencies.menumod]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.265,21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.menumod]]
+modId="minecraft"
+type="required"
+versionRange="[${minecraft}]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.menumod]]
+modId="composemc"
+type="required"
+versionRange="[${version}]"
+ordering="AFTER"
+side="CLIENT"
