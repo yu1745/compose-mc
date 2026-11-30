@@ -7,7 +7,7 @@
 - 平台 jar：`META-INF/licenses/compose-mc/` 下含 `LICENSE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/`。
 - `api`、`composable`、`sources` jar：`META-INF/LICENSE`，只含本项目的 MIT 许可证。
 
-项目自身代码以 MIT 许可证发布，见 [`LICENSE`](LICENSE)。下表版本以 `4.0.0-alpha.2` 的 Gradle 解析结果为准（`compose-mc/gradle/payload.gradle` 与 `compose-mc/build.gradle`）。
+项目自身代码以 MIT 许可证发布，见 [`LICENSE`](LICENSE)。下表版本以 `4.0.0-alpha.3` 的 Gradle 解析结果为准（`compose-mc/gradle/payload.gradle` 与 `compose-mc/build.gradle`）。
 
 ## 1. 总览
 

@@ -55,8 +55,8 @@ repositories {
 }
 
 dependencies {
-    compileOnly 'com.menumod:compose-mc:4.0.0-alpha.2'
-    runtimeOnly 'com.menumod:compose-mc:4.0.0-alpha.2:linux-x64'
+    compileOnly 'com.menumod:compose-mc:4.0.0-alpha.3'
+    runtimeOnly 'com.menumod:compose-mc:4.0.0-alpha.3:linux-x64'
 }
 ```
 
@@ -66,7 +66,7 @@ dependencies {
 [[dependencies.yourmod]]
 modId="composemc"
 type="required"
-versionRange="[4.0.0-alpha.2]"
+versionRange="[4.0.0-alpha.3]"
 ordering="AFTER"
 side="CLIENT"
 ```
@@ -103,7 +103,7 @@ minecraft.setScreen(ComposePanels.createScreen(minecraft.screen, Component.liter
 
 ## Kotlin Composable 接入
 
-用与前置一致的 Kotlin Compose 编译插件和 Compose 版本，并设置 `compileOnly 'com.menumod:compose-mc:4.0.0-alpha.2:composable'` 和 `compileOnly 'org.jetbrains.compose.foundation:foundation-desktop:1.10.1'`。Compose 依赖可从 Maven Central 与 Google Maven 解析，运行时由前置提供。
+用与前置一致的 Kotlin Compose 编译插件和 Compose 版本，并设置 `compileOnly 'com.menumod:compose-mc:4.0.0-alpha.3:composable'` 和 `compileOnly 'org.jetbrains.compose.foundation:foundation-desktop:1.10.1'`。Compose 依赖可从 Maven Central 与 Google Maven 解析，运行时由前置提供。
 
 入口实现 `com.menumod.runtime.ComposableContent`，提供公开的无参构造函数。将入口与布局类放在独立包，从模组入口类调用 `ComposePanels.createComposableScreen(parent, title, ModClient.class, "yourmod.layout.Content")` 或 `createComposableView`。用 `MinecraftItemSlot` 嵌入原生物品，或用 `ModelPanelState.Content` 绘制模型驱动的面板。组件库可用 `registerComposablePackage` 将指定布局包公开给其他模组，例如 `menu` 提供的 `com.menumod.menu.MenuPanel`。布局类通过隔离场景加载，普通模组入口通过 Java 类型发起调用。
 
